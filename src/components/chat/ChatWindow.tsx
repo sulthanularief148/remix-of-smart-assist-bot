@@ -6,13 +6,9 @@ import { ChatMessage } from './ChatMessage';
 import { TypingIndicator } from './TypingIndicator';
 import { Message } from '@/types';
 import { useAuth } from '@/contexts/AuthContext';
-import { 
-  detectIntent, 
-  executeApiCall, 
-  generateGreetingResponse, 
-  generateUnknownResponse 
-} from '@/services/intentDetection';
 import { cn } from '@/lib/utils';
+import { supabase } from '@/integrations/supabase/client';
+import { toast } from 'sonner';
 
 interface ChatWindowProps {
   isOpen: boolean;
@@ -26,7 +22,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ isOpen, onClose }) => {
   const [isMinimized, setIsMinimized] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const { sessionToken } = useAuth();
+  const { isAuthenticated } = useAuth();
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -48,7 +44,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ isOpen, onClose }) => {
       const welcomeMessage: Message = {
         id: 'welcome',
         role: 'assistant',
-        content: "Hello! I'm your eRecharge assistant. I can help you with:\n\n• Checking your account balance\n• Viewing transaction history\n• Looking up specific transactions\n• Answering questions about our services\n\nHow can I assist you today?",
+        content: "Hello! I'm your eRecharge AI assistant powered by advanced language models. I can help you with:\n\n• Checking your account balance\n• Viewing transaction history\n• Looking up specific transactions\n• Answering questions about our services\n\nHow can I assist you today?",
         timestamp: new Date(),
         type: 'text',
       };
@@ -56,51 +52,22 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ isOpen, onClose }) => {
     }
   }, [isOpen, messages.length]);
 
-  const processQuery = useCallback(async (query: string): Promise<Message> => {
-    const intent = detectIntent(query);
-    
-    let content: string;
-    let type: Message['type'] = 'text';
-    let metadata: Message['metadata'] = {};
+  const callChatAPI = useCallback(async (conversationHistory: { role: string; content: string }[]): Promise<{ content: string; source?: string }> => {
+    const { data, error } = await supabase.functions.invoke('chat', {
+      body: { messages: conversationHistory }
+    });
 
-    switch (intent.type) {
-      case 'greeting':
-        content = generateGreetingResponse(query);
-        break;
-        
-      case 'api':
-        if (intent.apiFunction && sessionToken) {
-          content = await executeApiCall(intent.apiFunction, sessionToken, intent.parameters || {});
-          type = 'api_response';
-          metadata = { source: 'API', apiCalled: intent.apiFunction };
-        } else {
-          content = 'Please log in to access your account information.';
-        }
-        break;
-        
-      case 'rag':
-        if (intent.ragResults && intent.ragResults.length > 0) {
-          content = intent.ragResults[0].answer;
-          type = 'rag_response';
-          metadata = { source: 'Knowledge Base' };
-        } else {
-          content = generateUnknownResponse();
-        }
-        break;
-        
-      default:
-        content = generateUnknownResponse();
+    if (error) {
+      console.error('Chat API error:', error);
+      throw new Error(error.message || 'Failed to get response');
     }
 
-    return {
-      id: `msg_${Date.now()}`,
-      role: 'assistant',
-      content,
-      timestamp: new Date(),
-      type,
-      metadata,
-    };
-  }, [sessionToken]);
+    if (data.error) {
+      throw new Error(data.error);
+    }
+
+    return { content: data.content, source: data.source };
+  }, []);
 
   const handleSend = async () => {
     if (!input.trim() || isTyping) return;
@@ -114,15 +81,54 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ isOpen, onClose }) => {
     };
 
     setMessages(prev => [...prev, userMessage]);
+    const currentInput = input.trim();
     setInput('');
     setIsTyping(true);
 
-    // Simulate processing delay
-    await new Promise(resolve => setTimeout(resolve, 500 + Math.random() * 1000));
+    try {
+      // Build conversation history for context
+      const conversationHistory = messages
+        .filter(m => m.id !== 'welcome')
+        .map(m => ({ role: m.role, content: m.content }));
+      
+      conversationHistory.push({ role: 'user', content: currentInput });
 
-    const response = await processQuery(userMessage.content);
-    setIsTyping(false);
-    setMessages(prev => [...prev, response]);
+      const response = await callChatAPI(conversationHistory);
+
+      const assistantMessage: Message = {
+        id: `msg_${Date.now()}_response`,
+        role: 'assistant',
+        content: response.content,
+        timestamp: new Date(),
+        type: response.source === 'Knowledge Base' ? 'rag_response' : 
+              response.source === 'API' ? 'api_response' : 'text',
+        metadata: response.source ? { source: response.source } : undefined,
+      };
+
+      setMessages(prev => [...prev, assistantMessage]);
+    } catch (error) {
+      console.error('Chat error:', error);
+      const errorMessage = error instanceof Error ? error.message : 'Something went wrong';
+      
+      if (errorMessage.includes('Rate limit')) {
+        toast.error('Rate limit exceeded. Please wait a moment before trying again.');
+      } else if (errorMessage.includes('usage limit')) {
+        toast.error('AI usage limit reached. Please check your plan.');
+      } else {
+        toast.error('Failed to get response. Please try again.');
+      }
+
+      const errorResponse: Message = {
+        id: `msg_${Date.now()}_error`,
+        role: 'assistant',
+        content: "I'm sorry, I encountered an error processing your request. Please try again in a moment.",
+        timestamp: new Date(),
+        type: 'text',
+      };
+      setMessages(prev => [...prev, errorResponse]);
+    } finally {
+      setIsTyping(false);
+    }
   };
 
   const handleKeyPress = (e: React.KeyboardEvent) => {
@@ -145,7 +151,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ isOpen, onClose }) => {
       <div className="gradient-primary text-primary-foreground px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Sparkles className="w-5 h-5" />
-          <span className="font-semibold">eRecharge Assistant</span>
+          <span className="font-semibold">AI Assistant</span>
+          <span className="text-xs bg-primary-foreground/20 px-2 py-0.5 rounded-full">Gemini</span>
         </div>
         <div className="flex items-center gap-1">
           <Button
@@ -186,7 +193,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ isOpen, onClose }) => {
                 value={input}
                 onChange={e => setInput(e.target.value)}
                 onKeyPress={handleKeyPress}
-                placeholder="Type your message..."
+                placeholder="Ask me anything..."
                 className="flex-1"
                 disabled={isTyping}
               />
