@@ -1,5 +1,7 @@
 # Smart Assist Bot — AI Customer Support Chatbot
 
+**Live:** [smart-bot-api.netlify.app](https://smart-bot-api.netlify.app)
+
 An AI support assistant for a demo recharge and bill-payment app ("eRecharge") that combines a FAQ knowledge base with LLM tool calling to answer account questions, built with React, TypeScript and a Supabase Edge Function.
 
 ## Overview
