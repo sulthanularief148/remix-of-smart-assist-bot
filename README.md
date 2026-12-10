@@ -1,73 +1,115 @@
-# Welcome to your Lovable project
+# Smart Assist Bot — AI Customer Support Chatbot
 
-## Project info
+An AI support assistant for a demo recharge and bill-payment app ("eRecharge") that combines a FAQ knowledge base with LLM tool calling to answer account questions, built with React, TypeScript and a Supabase Edge Function.
 
-**URL**: https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID
+## Overview
 
-## How can I edit this code?
+Smart Assist Bot shows how a customer-support chatbot can mix two kinds of answers in one conversation:
 
-There are several ways of editing your application.
+- **Knowledge answers** — questions about accounts, recharges, payments, refunds, security, offers and support are answered from a curated FAQ knowledge base (a lightweight retrieval step over keyword-tagged entries).
+- **Account answers** — questions such as "what is my balance?" or "show my last transactions" are answered by calling account tools that return the user's profile, balance and transactions.
 
-**Use Lovable**
+The chat window sends the conversation to a Supabase Edge Function. The function calls Google Gemini 2.5 Flash through the Lovable AI gateway with a set of tool definitions, runs any tools the model asks for, and returns the final reply together with its source (knowledge base or API) so the UI can label each answer.
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and start prompting.
+This is a demo project: authentication and account data are mocked in the frontend and the edge function, so it runs without a real payments backend.
 
-Changes made via Lovable will be committed automatically to this repo.
+## Key features
 
-**Use your preferred IDE**
+- Floating chat widget with minimise, typing indicator and welcome message
+- LLM tool calling: `get_user_profile`, `get_transactions`, `get_transaction_by_id`, `get_account_balance`, `search_knowledge_base`
+- Source labels on replies (knowledge base vs account API)
+- Client-side intent detection service (regex patterns for greetings and account queries) and keyword-scored FAQ search
+- Dashboard with balance, recent transactions and activity summary
+- Demo sign-in and sign-up with protected routes (`/` dashboard, `/auth` sign in)
+- shadcn/ui component library, responsive layout and toast notifications
 
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
+## Tech stack
 
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
+| Layer | Technology |
+| --- | --- |
+| Frontend | React 18, TypeScript, Vite |
+| UI | Tailwind CSS, shadcn/ui (Radix UI), lucide-react |
+| Data fetching | TanStack Query |
+| Routing | React Router |
+| Backend | Supabase Edge Function (Deno) |
+| AI | Google Gemini 2.5 Flash via the Lovable AI gateway, OpenAI-style tool calling |
 
-Follow these steps:
+## Project structure
 
-```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
+```
+src/
+  pages/                    Dashboard, Auth, NotFound
+  components/chat/          ChatWindow, ChatMessage, ChatTrigger, TypingIndicator
+  components/ui/            shadcn/ui components
+  contexts/AuthContext.tsx  demo authentication (localStorage session)
+  services/
+    knowledgeBase.ts        FAQ entries and keyword search
+    intentDetection.ts      intent classification (greeting, API, knowledge)
+    dummyApi.ts             mock profile, balance and transaction API
+  integrations/supabase/    Supabase client and generated types
+supabase/
+  functions/chat/index.ts   chat edge function: tools, knowledge base, LLM calls
+  migrations/               database migration (schema only)
+  config.toml               Supabase project config
+```
 
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
+## Getting started
 
-# Step 3: Install the necessary dependencies.
-npm i
+### Prerequisites
 
-# Step 4: Start the development server with auto-reloading and an instant preview.
+- Node.js 18 or later and npm (a `bun.lockb` is also included)
+- A Supabase project and the Supabase CLI to deploy the edge function
+
+### Install and run
+
+```bash
+git clone https://github.com/sulthanularief148/remix-of-smart-assist-bot.git
+cd remix-of-smart-assist-bot
+npm install
 npm run dev
 ```
 
-**Edit a file directly in GitHub**
+Sign in with one of the demo accounts defined in `src/contexts/AuthContext.tsx`, or create a demo account on the sign-up form.
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+### Environment variables
 
-**Use GitHub Codespaces**
+Frontend (`.env` at the project root, values from your Supabase project's API settings):
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+| Variable | Purpose |
+| --- | --- |
+| `VITE_SUPABASE_URL` | Supabase project URL |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase anon (publishable) key |
+| `VITE_SUPABASE_PROJECT_ID` | Supabase project ID |
 
-## What technologies are used for this project?
+```env
+VITE_SUPABASE_URL=https://your-project-id.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=your-anon-key
+VITE_SUPABASE_PROJECT_ID=your-project-id
+```
 
-This project is built with:
+Edge function secret (set with `supabase secrets set`):
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+| Variable | Purpose |
+| --- | --- |
+| `LOVABLE_API_KEY` | API key for the Lovable AI gateway used by the `chat` function |
 
-## How can I deploy this project?
+### Deploy the edge function
 
-Simply open [Lovable](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and click on Share -> Publish.
+```bash
+supabase functions deploy chat
+supabase secrets set LOVABLE_API_KEY=your-key
+```
 
-## Can I connect a custom domain to my Lovable project?
+## Available scripts
 
-Yes, you can!
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start the Vite dev server |
+| `npm run build` | Production build |
+| `npm run build:dev` | Build in development mode |
+| `npm run preview` | Preview the production build |
+| `npm run lint` | Run ESLint |
 
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
+## Author
 
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+Built by Sulthanul Arief — WebFarm Technovate (https://webfarmtech.com) · https://arief.pro
